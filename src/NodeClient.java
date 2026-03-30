@@ -16,11 +16,13 @@ public class NodeClient {
             NodeItf n2 = (NodeItf) registry.lookup("Node2");
             NodeItf n3 = (NodeItf) registry.lookup("Node3");
             NodeItf n4 = (NodeItf) registry.lookup("Node4");
+            // This builds the logical ring seen by the application.
             n0.myLeft(n4); n0.myRight(n1);
             n1.myLeft(n0); n1.myRight(n2);
             n2.myLeft(n1); n2.myRight(n3);
             n3.myLeft(n2); n3.myRight(n4);
             n4.myLeft(n3); n4.myRight(n0);
+            // These are the real physical neighbors used to move one hop at a time.
             n0.setPhysicalNeighbors(graph.getNeighbors(0));
             n1.setPhysicalNeighbors(graph.getNeighbors(1));
             n2.setPhysicalNeighbors(graph.getNeighbors(2));

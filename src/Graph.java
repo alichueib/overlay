@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 public class Graph {
+    // This is the physical network: it says which nodes can really talk directly.
     private final Map<Integer, List<Integer>> adjacencyList;
 
     public Graph() {
@@ -33,6 +34,7 @@ public class Graph {
     }
 
     public List<Integer> shortestPath(int src, int dst) {
+        // We use BFS because the physical graph is unweighted.
         if (src == dst && adjacencyList.containsKey(src)) {
             return new ArrayList<>(List.of(src));
         }

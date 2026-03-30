@@ -6,8 +6,10 @@ import java.util.List;
 
 public class NodeImpl implements NodeItf {
     private int id;
+    // left/right define the logical overlay ring.
     private NodeItf left;
     private NodeItf right;
+    // physicalNeighbors define the real network links for hop-by-hop routing.
     private List<Integer> physicalNeighbors;
     private Graph graph;
 
@@ -61,10 +63,12 @@ public class NodeImpl implements NodeItf {
     }
 
     private void sendRight(Message m) throws RemoteException {
+        // Move to the next node in the virtual ring, but travel through the physical graph.
         routeToVirtualNeighbor(m, right, "RIGHT");
     }
 
     private void sendLeft(Message m) throws RemoteException {
+        // Same idea as sendRight, but toward the left virtual neighbor.
         routeToVirtualNeighbor(m, left, "LEFT");
     }
 
@@ -74,6 +78,7 @@ public class NodeImpl implements NodeItf {
         }
 
         int neighborId = virtualNeighbor.getId();
+        // Compute the physical route to the next virtual-ring neighbor.
         List<Integer> path = graph.shortestPath(id, neighborId);
         if (path == null || path.isEmpty()) {
             System.out.println("[Node " + id + "] ERROR: No physical path found to Node " + neighborId + ". Message dropped.");
@@ -106,6 +111,7 @@ public class NodeImpl implements NodeItf {
             return;
         }
 
+        // Each node only forwards to the next hop in the precomputed path.
         int pathIndex = resolveCurrentIndex(m);
         if (pathIndex < 0) {
             System.out.println("[Node " + id + "] ERROR: Invalid currentIndex for this node. Message dropped."
@@ -171,6 +177,7 @@ public class NodeImpl implements NodeItf {
     }
 
     private void processPhysicalDestination(Message m) {
+        // A physical hop is done here; the virtual ring message can keep going.
         System.out.println("[Node " + id + "] Physical-routing destination reached."
                 + " | Path: " + m.path);
         clearRoutingState(m);
