@@ -27,6 +27,17 @@ public class NodeClient {
             n3.setPhysicalNeighbors(graph.getNeighbors(3));
             n4.setPhysicalNeighbors(graph.getNeighbors(4));
 
+            System.out.println("=== Dynamic Ring Update ===");
+            System.out.println("Before update: Node 2 -> RIGHT = Node 3");
+            n2.updateRight(n4);
+            System.out.println("After update: Node 2 -> RIGHT = Node 4");
+            System.out.println("=== Ring State After Update ===");
+            printRingState(n0);
+            printRingState(n1);
+            printRingState(n2);
+            printRingState(n3);
+            printRingState(n4);
+
             Message rightDemo = new Message("RIGHT", "Demo RIGHT over physical graph", 1);
             Message leftDemo = new Message("LEFT", "Demo LEFT over physical graph", 2);
 
@@ -42,6 +53,18 @@ public class NodeClient {
         } catch (Exception e) {
             System.err.println("Client error: " + e);
             e.printStackTrace();
+        }
+    }
+
+    private static void printRingState(NodeItf node) throws Exception {
+        NodeItf left = node.getLeft();
+        NodeItf right = node.getRight();
+        String leftLabel = left == null ? "null" : "Node " + left.getId();
+        String rightLabel = right == null ? "null" : "Node " + right.getId();
+
+        System.out.println("Node " + node.getId() + " | LEFT = " + leftLabel + " | RIGHT = " + rightLabel);
+        if (left == null || right == null) {
+            System.out.println("Warning: Node " + node.getId() + " has a null virtual neighbor");
         }
     }
 }

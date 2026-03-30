@@ -27,6 +27,30 @@ public class NodeImpl implements NodeItf {
     public void myRight(NodeItf right) throws RemoteException {
         this.right = right;
     }
+    public void updateLeft(NodeItf newLeft) throws RemoteException {
+        String previousLeft = neighborLabel(left);
+        if (newLeft == null) {
+            System.out.println("[Node " + id + "] Warning: updating LEFT neighbor with null");
+        }
+        this.left = newLeft;
+        System.out.println("[Node " + id + "] LEFT neighbor: " + previousLeft
+                + " -> " + neighborLabel(this.left));
+    }
+    public void updateRight(NodeItf newRight) throws RemoteException {
+        String previousRight = neighborLabel(right);
+        if (newRight == null) {
+            System.out.println("[Node " + id + "] Warning: updating RIGHT neighbor with null");
+        }
+        this.right = newRight;
+        System.out.println("[Node " + id + "] RIGHT neighbor: " + previousRight
+                + " -> " + neighborLabel(this.right));
+    }
+    public NodeItf getLeft() throws RemoteException {
+        return left;
+    }
+    public NodeItf getRight() throws RemoteException {
+        return right;
+    }
     public void setPhysicalNeighbors(List<Integer> neighborIds) throws RemoteException {
         this.physicalNeighbors = new ArrayList<>(neighborIds);
         System.out.println("[Node " + id + "] Physical neighbors initialized: " + physicalNeighbors);
@@ -210,5 +234,12 @@ public class NodeImpl implements NodeItf {
 
     private boolean shouldTerminateAtSource(Message m) {
         return !hasPendingPhysicalRoute(m) && id == m.sourceId && m.hasStartedRing;
+    }
+
+    private String neighborLabel(NodeItf neighbor) throws RemoteException {
+        if (neighbor == null) {
+            return "null";
+        }
+        return "Node " + neighbor.getId();
     }
 }
