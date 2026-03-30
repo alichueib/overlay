@@ -38,12 +38,26 @@ public class NodeImpl implements NodeItf {
                 + " | Destination: " + m.destinationId
                 + " | Direction: " + m.direction
                 + " | CurrentIndex: " + m.currentIndex
-                + " | Path: " + m.path);
+                + " | Path: " + m.path
+                + " | StartedRing: " + m.hasStartedRing);
+
+        if (hasPendingPhysicalRoute(m)) {
+            if (!isPathDestination(m)) {
+                routeUsingPath(m);
+                return;
+            }
+            processPhysicalDestination(m);
+        }
+
+        if (shouldTerminateAtSource(m)) {
+            System.out.println("[Node " + id + "] Message returned to source after ring traversal. TERMINATE.");
+            return;
+        }
+
         if (shouldRouteMessage(m)) {
             routeMessage(m);
             return;
         }
-        processMessage(m);
     }
 
     private void sendRight(Message m) throws RemoteException {
@@ -91,11 +105,6 @@ public class NodeImpl implements NodeItf {
             System.out.println("[Node " + id + "] ERROR: Missing routing path. Message dropped.");
             return;
         }
-        if (isPathDestination(m)) {
-            System.out.println("[Node " + id + "] Message reached destination. PROCESS."
-                    + " | Path: " + m.path);
-            return;
-        }
 
         int pathIndex = resolveCurrentIndex(m);
         if (pathIndex < 0) {
@@ -138,16 +147,20 @@ public class NodeImpl implements NodeItf {
     }
 
     private boolean shouldRouteMessage(Message m) {
-        if (m.path != null && !m.path.isEmpty()) {
-            return !isPathDestination(m);
+        if (hasPendingPhysicalRoute(m)) {
+            return false;
         }
-        return m.sourceId != id;
+        if (id == m.sourceId) {
+            return !m.hasStartedRing;
+        }
+        return true;
     }
 
     private void routeMessage(Message m) throws RemoteException {
-        if (m.path != null && !m.path.isEmpty()) {
-            routeUsingPath(m);
-            return;
+        if (id == m.sourceId && !m.hasStartedRing) {
+            m.hasStartedRing = true;
+            System.out.println("[Node " + id + "] Source starts virtual ring propagation."
+                    + " | Direction: " + m.direction);
         }
 
         if (m.direction.equals("RIGHT")) {
@@ -157,17 +170,12 @@ public class NodeImpl implements NodeItf {
         }
     }
 
-    private void processMessage(Message m) {
-        if (m.path != null && !m.path.isEmpty() && isPathDestination(m)) {
-            System.out.println("[Node " + id + "] Message reached destination. PROCESS."
-                    + " | Path: " + m.path);
-            clearRoutingState(m);
-            return;
-        }
-
-        if (m.sourceId == id) {
-            System.out.println("[Node " + id + "] Message completed a full ring. TERMINATE.");
-        }
+    private void processPhysicalDestination(Message m) {
+        System.out.println("[Node " + id + "] Physical-routing destination reached."
+                + " | Path: " + m.path);
+        clearRoutingState(m);
+        System.out.println("[Node " + id + "] Virtual ring propagation resumes."
+                + " | Direction: " + m.direction);
     }
 
     private boolean isPathDestination(Message m) {
@@ -201,6 +209,14 @@ public class NodeImpl implements NodeItf {
         m.destinationId = -1;
         m.path = new ArrayList<>();
         m.currentIndex = 0;
+    }
+
+    private boolean hasPendingPhysicalRoute(Message m) {
+        return m.path != null && !m.path.isEmpty();
+    }
+
+    private boolean shouldTerminateAtSource(Message m) {
+        return !hasPendingPhysicalRoute(m) && id == m.sourceId && m.hasStartedRing;
     }
 
     private int resolveCurrentIndex(Message m) {

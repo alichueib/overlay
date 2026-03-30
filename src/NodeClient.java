@@ -25,13 +25,13 @@ public class NodeClient {
             System.out.println("\n=== Demo 1: RIGHT routing over the physical graph ===");
             System.out.println("Virtual ring step starts at Node 1 and moves RIGHT toward its virtual neighbor.");
             System.out.println("Expected physical traversal includes intermediate nodes before the message continues in the ring.\n");
-            Message rightDemo = new Message("RIGHT", "Demo RIGHT over physical graph", 0);
+            Message rightDemo = new Message("RIGHT", "Demo RIGHT over physical graph", 1);
             n1.receive(rightDemo);
 
             System.out.println("\n=== Demo 2: LEFT routing over the physical graph ===");
             System.out.println("Virtual ring step starts at Node 2 and moves LEFT toward its virtual neighbor.");
             System.out.println("Expected physical traversal includes intermediate nodes before the message returns to the source.\n");
-            Message leftDemo = new Message("LEFT", "Demo LEFT over physical graph", 0);
+            Message leftDemo = new Message("LEFT", "Demo LEFT over physical graph", 2);
             n2.receive(leftDemo);
         } catch (Exception e) {
             System.err.println("Client error: " + e);
