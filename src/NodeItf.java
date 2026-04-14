@@ -10,6 +10,7 @@ public interface NodeItf extends Remote {
     void updateRight(NodeItf newRight) throws RemoteException;
     NodeItf getLeft() throws RemoteException;
     NodeItf getRight() throws RemoteException;
+    void setNodeHosts(List<String> nodeHosts) throws RemoteException;
     void setPhysicalNeighbors(List<Integer> neighborIds) throws RemoteException;
     List<Integer> getPhysicalNeighbors() throws RemoteException;
     int getId() throws RemoteException;

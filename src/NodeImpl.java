@@ -8,6 +8,7 @@ public class NodeImpl implements NodeItf {
     private int id;
     private NodeItf left;
     private NodeItf right;
+    private List<String> nodeHosts;
     private List<Integer> physicalNeighbors;
     private Graph graph;
     private String host;
@@ -17,6 +18,7 @@ public class NodeImpl implements NodeItf {
         this.id = id;
         this.host = host;
         this.port = port;
+        this.nodeHosts = new ArrayList<>();
         this.physicalNeighbors = new ArrayList<>();
         this.graph = new Graph();
     }
@@ -52,6 +54,9 @@ public class NodeImpl implements NodeItf {
     }
     public NodeItf getRight() throws RemoteException {
         return right;
+    }
+    public void setNodeHosts(List<String> nodeHosts) throws RemoteException {
+        this.nodeHosts = new ArrayList<>(nodeHosts);
     }
     public void setPhysicalNeighbors(List<Integer> neighborIds) throws RemoteException {
         this.physicalNeighbors = new ArrayList<>(neighborIds);
@@ -137,7 +142,8 @@ public class NodeImpl implements NodeItf {
         System.out.println("forward to " + nextNodeId);
 
         try {
-            Registry registry = LocateRegistry.getRegistry(host, port);
+            String nextHost = getNodeHost(nextNodeId);
+            Registry registry = LocateRegistry.getRegistry(nextHost, port);
             Object remote = registry.lookup("Node" + nextNodeId);
             if (!(remote instanceof NodeItf)) {
                 System.out.println("node " + id + " invalid remote node " + nextNodeId);
@@ -229,5 +235,12 @@ public class NodeImpl implements NodeItf {
             return "null";
         }
         return "node " + neighbor.getId();
+    }
+
+    private String getNodeHost(int nodeId) throws RemoteException {
+        if (nodeId < 0 || nodeId >= nodeHosts.size()) {
+            throw new RemoteException("missing host for node " + nodeId);
+        }
+        return nodeHosts.get(nodeId);
     }
 }
