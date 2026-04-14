@@ -1,6 +1,7 @@
 import java.io.Serializable;
 
 public class Message implements Serializable {
+    private static final long serialVersionUID = 1L;
     public String direction;   // "LEFT" or "RIGHT"
     public String content;
     public int sourceId;
