@@ -54,7 +54,9 @@ public class NodeClient {
             for (int i = 0; i < nodeCount; i++) {
                 virtualOrder.add(i);
             }
-            Collections.shuffle(virtualOrder, new Random(RING_SHUFFLE_SEED));
+
+            long seed = new Random().nextLong();
+            Collections.shuffle(virtualOrder, new Random(seed));
 
             for (int i = 0; i < nodeCount; i++) {
                 int currentId = virtualOrder.get(i);
@@ -70,7 +72,7 @@ public class NodeClient {
                 current.setPhysicalNeighbors(graph.getNeighbors(currentId));
             }
 
-            System.out.println("virtual ring order " + virtualOrder + " seed " + RING_SHUFFLE_SEED);
+            System.out.println("virtual ring order " + virtualOrder + " seed " + seed);
             printVirtualRing(nodes);
 
             Message testMessage = new Message(direction, "test", 0, -1, false);
