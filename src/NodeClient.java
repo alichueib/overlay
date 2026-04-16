@@ -49,30 +49,24 @@ public class NodeClient {
             }
 
             Graph graph = new Graph();
-            List<Integer> virtualOrder = new ArrayList<>();
-
             for (int i = 0; i < nodeCount; i++) {
-                virtualOrder.add(i);
-            }
-
-            long seed = new Random().nextLong();
-            Collections.shuffle(virtualOrder, new Random(seed));
-
-            for (int i = 0; i < nodeCount; i++) {
-                int currentId = virtualOrder.get(i);
-                int leftId = virtualOrder.get((i - 1 + nodeCount) % nodeCount);
-                int rightId = virtualOrder.get((i + 1) % nodeCount);
-
-                NodeItf current = nodes.get(currentId);
-                NodeItf left = nodes.get(leftId);
-                NodeItf right = nodes.get(rightId);
-                current.myLeft(left);
-                current.myRight(right);
+                NodeItf current = nodes.get(i);
                 current.setNodeHosts(nodeHosts);
-                current.setPhysicalNeighbors(graph.getNeighbors(currentId));
+                current.setPhysicalNeighbors(graph.getNeighbors(i));
             }
 
-            System.out.println("virtual ring order " + virtualOrder + " seed " + seed);
+            List<NodeItf> shuffledNodes = new ArrayList<>(nodes);
+            Collections.shuffle(shuffledNodes, new Random(RING_SHUFFLE_SEED));
+
+            for (int i = 0; i < nodeCount; i++) {
+                NodeItf current = shuffledNodes.get(i);
+                NodeItf left = shuffledNodes.get((i - 1 + nodeCount) % nodeCount);
+                NodeItf right = shuffledNodes.get((i + 1) % nodeCount);
+                current.updateLeft(left);
+                current.updateRight(right);
+            }
+
+            System.out.println("virtual ring seed " + RING_SHUFFLE_SEED);
             printVirtualRing(nodes);
 
             Message testMessage = new Message(direction, "test", 0, -1, false);
@@ -86,8 +80,8 @@ public class NodeClient {
     private static void printVirtualRing(List<NodeItf> nodes) throws Exception {
         for (NodeItf node : nodes) {
             System.out.println("node " + node.getId()
-                    + " | left = " + node.getLeft().getId()
-                    + " | right = " + node.getRight().getId());
+                    + " | LEFT = " + node.getLeft().getId()
+                    + " | RIGHT = " + node.getRight().getId());
         }
     }
 }
