@@ -1,9 +1,13 @@
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 public class NodeClient {
+    private static final long RING_SHUFFLE_SEED = 42L;
+
     public static void main(String[] args) {
         try {
             if (args.length < 3) {
@@ -45,22 +49,43 @@ public class NodeClient {
             }
 
             Graph graph = new Graph();
+            List<Integer> virtualOrder = new ArrayList<>();
 
             for (int i = 0; i < nodeCount; i++) {
-                NodeItf current = nodes.get(i);
-                NodeItf left = nodes.get((i - 1 + nodeCount) % nodeCount);
-                NodeItf right = nodes.get((i + 1) % nodeCount);
+                virtualOrder.add(i);
+            }
+            Collections.shuffle(virtualOrder, new Random(RING_SHUFFLE_SEED));
+
+            for (int i = 0; i < nodeCount; i++) {
+                int currentId = virtualOrder.get(i);
+                int leftId = virtualOrder.get((i - 1 + nodeCount) % nodeCount);
+                int rightId = virtualOrder.get((i + 1) % nodeCount);
+
+                NodeItf current = nodes.get(currentId);
+                NodeItf left = nodes.get(leftId);
+                NodeItf right = nodes.get(rightId);
                 current.myLeft(left);
                 current.myRight(right);
                 current.setNodeHosts(nodeHosts);
-                current.setPhysicalNeighbors(graph.getNeighbors(i));
+                current.setPhysicalNeighbors(graph.getNeighbors(currentId));
             }
+
+            System.out.println("virtual ring order " + virtualOrder + " seed " + RING_SHUFFLE_SEED);
+            printVirtualRing(nodes);
 
             Message testMessage = new Message(direction, "test", 0, -1, false);
 
             nodes.get(0).receive(testMessage);
         } catch (Exception e) {
             System.out.println("client error " + e.getMessage());
+        }
+    }
+
+    private static void printVirtualRing(List<NodeItf> nodes) throws Exception {
+        for (NodeItf node : nodes) {
+            System.out.println("node " + node.getId()
+                    + " | left = " + node.getLeft().getId()
+                    + " | right = " + node.getRight().getId());
         }
     }
 }
