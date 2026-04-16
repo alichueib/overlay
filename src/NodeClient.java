@@ -2,9 +2,13 @@ import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class NodeClient {
+    private static final int DEFAULT_VIRTUAL_NODE_COUNT = 10;
+
     public static void main(String[] args) {
         try {
             if (args.length < 3) {
@@ -27,7 +31,6 @@ public class NodeClient {
                 return;
             }
 
-            List<NodeItf> nodes = new ArrayList<>();
             List<NodeItf> nodesById = new ArrayList<>();
 
             for (int i = 0; i < nodeCount; i++) {
@@ -44,7 +47,6 @@ public class NodeClient {
                     return;
                 }
                 NodeItf node = (NodeItf) remote;
-                nodes.add(node);
                 nodesById.add(node);
             }
 
@@ -55,32 +57,74 @@ public class NodeClient {
                 current.setPhysicalNeighbors(graph.getNeighbors(i));
             }
 
-            Collections.shuffle(nodes);
+            Map<Integer, Integer> virtualToPhysical = buildVirtualToPhysical(nodeCount, DEFAULT_VIRTUAL_NODE_COUNT);
+            printVirtualPlacement(virtualToPhysical);
 
-            for (int i = 0; i < nodeCount; i++) {
-                NodeItf current = nodes.get(i);
-                NodeItf right = nodes.get((i + 1) % nodeCount);
-                NodeItf left = nodes.get((i - 1 + nodeCount) % nodeCount);
-                current.updateRight(right);
-                current.updateLeft(left);
+            for (NodeItf node : nodesById) {
+                node.setVirtualToPhysical(virtualToPhysical);
+            }
+
+            for (Map.Entry<Integer, Integer> entry : virtualToPhysical.entrySet()) {
+                int virtualId = entry.getKey();
+                int physicalId = entry.getValue();
+                nodesById.get(physicalId).addVirtualNode(virtualId);
+            }
+
+            List<Integer> virtualRing = new ArrayList<>(virtualToPhysical.keySet());
+            Collections.shuffle(virtualRing);
+
+            for (int i = 0; i < virtualRing.size(); i++) {
+                int virtualId = virtualRing.get(i);
+                int rightVirtualId = virtualRing.get((i + 1) % virtualRing.size());
+                int leftVirtualId = virtualRing.get((i - 1 + virtualRing.size()) % virtualRing.size());
+                int ownerPhysicalId = virtualToPhysical.get(virtualId);
+                nodesById.get(ownerPhysicalId).configureVirtualNeighbors(virtualId, leftVirtualId, rightVirtualId);
             }
 
             System.out.println("=== FINAL VIRTUAL RING ===");
-            printVirtualRing(nodes);
+            printVirtualRing(virtualRing, virtualToPhysical);
 
-            Message testMessage = new Message(direction, "test", 0, -1, false);
+            int sourceVirtualId = 0;
+            Integer sourcePhysicalId = virtualToPhysical.get(sourceVirtualId);
+            if (sourcePhysicalId == null) {
+                System.out.println("missing physical owner for source virtual node " + sourceVirtualId);
+                return;
+            }
 
-            nodesById.get(0).receive(testMessage);
+            Message testMessage = new Message(direction, "test", sourceVirtualId, sourceVirtualId, -1, false);
+
+            nodesById.get(sourcePhysicalId).receive(testMessage);
         } catch (Exception e) {
             System.out.println("client error " + e.getMessage());
         }
     }
 
-    private static void printVirtualRing(List<NodeItf> nodes) throws Exception {
-        for (NodeItf node : nodes) {
-            System.out.println("Node " + node.getId()
-                    + " | LEFT = " + node.getLeft().getId()
-                    + " | RIGHT = " + node.getRight().getId());
+    private static Map<Integer, Integer> buildVirtualToPhysical(int physicalNodeCount, int virtualNodeCount) {
+        Map<Integer, Integer> virtualToPhysical = new HashMap<>();
+        for (int virtualId = 0; virtualId < virtualNodeCount; virtualId++) {
+            virtualToPhysical.put(virtualId, virtualId % physicalNodeCount);
+        }
+        return virtualToPhysical;
+    }
+
+    private static void printVirtualPlacement(Map<Integer, Integer> virtualToPhysical) {
+        System.out.println("=== VIRTUAL TO PHYSICAL MAPPING ===");
+        List<Integer> virtualIds = new ArrayList<>(virtualToPhysical.keySet());
+        Collections.sort(virtualIds);
+        for (int virtualId : virtualIds) {
+            System.out.println("Virtual " + virtualId + " -> Physical " + virtualToPhysical.get(virtualId));
+        }
+    }
+
+    private static void printVirtualRing(List<Integer> virtualRing, Map<Integer, Integer> virtualToPhysical) {
+        for (int i = 0; i < virtualRing.size(); i++) {
+            int virtualId = virtualRing.get(i);
+            int rightVirtualId = virtualRing.get((i + 1) % virtualRing.size());
+            int leftVirtualId = virtualRing.get((i - 1 + virtualRing.size()) % virtualRing.size());
+            System.out.println("Virtual " + virtualId
+                    + " (Physical " + virtualToPhysical.get(virtualId) + ")"
+                    + " | LEFT = " + leftVirtualId
+                    + " | RIGHT = " + rightVirtualId);
         }
     }
 }

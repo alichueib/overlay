@@ -2,12 +2,16 @@ import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.rmi.RemoteException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class NodeImpl implements NodeItf {
     private int id;
     private NodeItf left;
     private NodeItf right;
+    private Map<Integer, VirtualNode> virtualNodes;
+    private Map<Integer, Integer> virtualToPhysical;
     private List<String> nodeHosts;
     private List<Integer> physicalNeighbors;
     private Graph graph;
@@ -18,12 +22,41 @@ public class NodeImpl implements NodeItf {
         this.id = id;
         this.host = host;
         this.port = port;
+        this.virtualNodes = new HashMap<>();
+        this.virtualToPhysical = new HashMap<>();
         this.nodeHosts = new ArrayList<>();
         this.physicalNeighbors = new ArrayList<>();
         this.graph = new Graph();
     }
     public int getId() throws RemoteException {
         return id;
+    }
+    public void addVirtualNode(int virtualId) {
+        virtualNodes.computeIfAbsent(virtualId, key -> {
+            System.out.println("Node " + id + " now hosts virtual node " + key);
+            return new VirtualNode(key);
+        });
+    }
+    public void configureVirtualNeighbors(int virtualId, int leftVirtualId, int rightVirtualId) {
+        VirtualNode virtualNode = virtualNodes.get(virtualId);
+        if (virtualNode == null) {
+            System.out.println("node " + id + " missing virtual node " + virtualId
+                    + " for neighbor configuration");
+            return;
+        }
+        virtualNode.setLeftVirtualId(leftVirtualId);
+        virtualNode.setRightVirtualId(rightVirtualId);
+        System.out.println("node " + id + " configured virtual node " + virtualId
+                + " | LEFT = " + leftVirtualId + " | RIGHT = " + rightVirtualId);
+    }
+    public VirtualNode getVirtualNode(int virtualId) {
+        return virtualNodes.get(virtualId);
+    }
+    public boolean hasVirtualNode(int virtualId) {
+        return virtualNodes.containsKey(virtualId);
+    }
+    public void setVirtualToPhysical(Map<Integer, Integer> virtualToPhysical) {
+        this.virtualToPhysical = new HashMap<>(virtualToPhysical);
     }
     public void myLeft(NodeItf left) throws RemoteException {
         this.left = left;
@@ -66,55 +99,48 @@ public class NodeImpl implements NodeItf {
         return new ArrayList<>(physicalNeighbors);
     }
     public void receive(Message m) throws RemoteException {
-        System.out.println("node " + id + " received");
+        System.out.println("node " + id + " received " + m);
 
-        if (hasPendingPhysicalRoute(m)) {
-            if (id != m.destinationId) {
-                forwardToNextHop(m);
-                return;
-            }
-            processPhysicalDestination(m);
-        }
-
-        if (shouldTerminateAtSource(m)) {
-            System.out.println("node " + id + " message returned to source");
+        if (hasPendingPhysicalRoute(m) && id != m.physicalDestinationId) {
+            forwardToNextHop(m);
             return;
         }
 
-        if (shouldRouteMessage(m)) {
-            routeMessage(m);
-        }
-    }
-
-    private void sendRight(Message m) throws RemoteException {
-        routeToVirtualNeighbor(m, right, "RIGHT");
-    }
-
-    private void sendLeft(Message m) throws RemoteException {
-        routeToVirtualNeighbor(m, left, "LEFT");
-    }
-
-    private void routeToVirtualNeighbor(Message m, NodeItf virtualNeighbor, String directionLabel) throws RemoteException {
-        if (virtualNeighbor == null) {
-            throw new RemoteException("virtual neighbor " + directionLabel.toLowerCase() + " is not initialized for node " + id);
+        if (m.physicalDestinationId == id) {
+            System.out.println("node " + id + " reached physical destination");
+            clearRoutingState(m);
         }
 
-        int neighborId = virtualNeighbor.getId();
-        List<Integer> path = graph.shortestPath(id, neighborId);
-        if (path == null || path.isEmpty()) {
-            System.out.println("node " + id + " no physical path to node " + neighborId);
-            return;
-        }
-        String pathError = validatePath(path, id, neighborId);
-        if (pathError != null) {
-            System.out.println("node " + id + " " + pathError.toLowerCase());
+        VirtualNode vn = virtualNodes.get(m.currentVirtualId);
+        if (vn == null) {
+            System.out.println("node " + id + " missing virtual node " + m.currentVirtualId);
             return;
         }
 
-        m.destinationId = neighborId;
+        if (vn.getVirtualId() == m.sourceVirtualId && m.hasStartedRing) {
+            System.out.println("node " + id + " message completed ring");
+            return;
+        }
 
-        System.out.println("node " + id + " routing " + directionLabel.toLowerCase()
-                + " to node " + neighborId);
+        if (vn.getVirtualId() == m.sourceVirtualId && !m.hasStartedRing) {
+            m.hasStartedRing = true;
+        }
+
+        int nextVirtualId = vn.getNextVirtualId(m.direction);
+        Integer ownerPhysicalId = virtualToPhysical.get(nextVirtualId);
+        if (ownerPhysicalId == null) {
+            System.out.println("node " + id + " missing physical owner for virtual node " + nextVirtualId);
+            return;
+        }
+
+        m.currentVirtualId = nextVirtualId;
+
+        if (ownerPhysicalId == id) {
+            receive(m);
+            return;
+        }
+
+        m.physicalDestinationId = ownerPhysicalId;
         forwardToNextHop(m);
     }
 
@@ -124,9 +150,9 @@ public class NodeImpl implements NodeItf {
             return;
         }
 
-        int nextNodeId = getNextHop(m.destinationId);
+        int nextNodeId = getNextHop(m.physicalDestinationId);
         if (nextNodeId == -1) {
-            System.out.println("node " + id + " could not compute next hop to node " + m.destinationId);
+            System.out.println("node " + id + " could not compute next hop to node " + m.physicalDestinationId);
             return;
         }
         if (nextNodeId == id) {
@@ -154,35 +180,6 @@ public class NodeImpl implements NodeItf {
         } catch (Exception e) {
             System.out.println("node " + id + " failed to reach node " + nextNodeId);
         }
-    }
-
-    private boolean shouldRouteMessage(Message m) {
-        if (hasPendingPhysicalRoute(m)) {
-            return false;
-        }
-        if (id == m.sourceId) {
-            return !m.hasStartedRing;
-        }
-        return true;
-    }
-
-    private void routeMessage(Message m) throws RemoteException {
-        if (id == m.sourceId && !m.hasStartedRing) {
-            m.hasStartedRing = true;
-            System.out.println("node " + id + " source starts " + m.direction.toLowerCase());
-        }
-
-        if (m.direction.equals("RIGHT")) {
-            sendRight(m);
-        } else if (m.direction.equals("LEFT")) {
-            sendLeft(m);
-        }
-    }
-
-    private void processPhysicalDestination(Message m) {
-        System.out.println("node " + id + " reached node " + m.destinationId);
-        clearRoutingState(m);
-        System.out.println("node " + id + " resumes " + m.direction.toLowerCase());
     }
 
     private String validatePath(List<Integer> path, int sourceId, int destinationId) {
@@ -219,15 +216,11 @@ public class NodeImpl implements NodeItf {
     }
 
     private void clearRoutingState(Message m) {
-        m.destinationId = -1;
+        m.physicalDestinationId = -1;
     }
 
     private boolean hasPendingPhysicalRoute(Message m) {
-        return m.destinationId != -1;
-    }
-
-    private boolean shouldTerminateAtSource(Message m) {
-        return !hasPendingPhysicalRoute(m) && id == m.sourceId && m.hasStartedRing;
+        return m.physicalDestinationId != -1;
     }
 
     private String neighborLabel(NodeItf neighbor) throws RemoteException {
