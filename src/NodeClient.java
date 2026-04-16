@@ -3,11 +3,8 @@ import java.rmi.registry.Registry;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Random;
 
 public class NodeClient {
-    private static final long RING_SHUFFLE_SEED = 42L;
-
     public static void main(String[] args) {
         try {
             if (args.length < 3) {
@@ -31,6 +28,7 @@ public class NodeClient {
             }
 
             List<NodeItf> nodes = new ArrayList<>();
+            List<NodeItf> nodesById = new ArrayList<>();
 
             for (int i = 0; i < nodeCount; i++) {
                 String host = args[i + 2];
@@ -45,33 +43,34 @@ public class NodeClient {
                     System.out.println("invalid remote node " + i);
                     return;
                 }
-                nodes.add((NodeItf) remote);
+                NodeItf node = (NodeItf) remote;
+                nodes.add(node);
+                nodesById.add(node);
             }
 
             Graph graph = new Graph();
             for (int i = 0; i < nodeCount; i++) {
-                NodeItf current = nodes.get(i);
+                NodeItf current = nodesById.get(i);
                 current.setNodeHosts(nodeHosts);
                 current.setPhysicalNeighbors(graph.getNeighbors(i));
             }
 
-            List<NodeItf> shuffledNodes = new ArrayList<>(nodes);
-            Collections.shuffle(shuffledNodes, new Random(RING_SHUFFLE_SEED));
+            Collections.shuffle(nodes);
 
             for (int i = 0; i < nodeCount; i++) {
-                NodeItf current = shuffledNodes.get(i);
-                NodeItf left = shuffledNodes.get((i - 1 + nodeCount) % nodeCount);
-                NodeItf right = shuffledNodes.get((i + 1) % nodeCount);
-                current.updateLeft(left);
+                NodeItf current = nodes.get(i);
+                NodeItf right = nodes.get((i + 1) % nodeCount);
+                NodeItf left = nodes.get((i - 1 + nodeCount) % nodeCount);
                 current.updateRight(right);
+                current.updateLeft(left);
             }
 
-            System.out.println("virtual ring seed " + RING_SHUFFLE_SEED);
+            System.out.println("=== FINAL VIRTUAL RING ===");
             printVirtualRing(nodes);
 
             Message testMessage = new Message(direction, "test", 0, -1, false);
 
-            nodes.get(0).receive(testMessage);
+            nodesById.get(0).receive(testMessage);
         } catch (Exception e) {
             System.out.println("client error " + e.getMessage());
         }
@@ -79,7 +78,7 @@ public class NodeClient {
 
     private static void printVirtualRing(List<NodeItf> nodes) throws Exception {
         for (NodeItf node : nodes) {
-            System.out.println("node " + node.getId()
+            System.out.println("Node " + node.getId()
                     + " | LEFT = " + node.getLeft().getId()
                     + " | RIGHT = " + node.getRight().getId());
         }
